@@ -1183,6 +1183,16 @@
     setTimeout(() => { if (overlay.parentNode) overlay.remove(); }, 4000);
   }
 
+  // ── Nombre desde la app de la congregación (?nombre=Apellido, Nombre) ──
+  (function() {
+    const n = new URLSearchParams(window.location.search).get('nombre');
+    if (!n) return;
+    const sel = document.getElementById('nombre');
+    const quitar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const op = [...sel.options].find(o => o.value && quitar(o.value) === quitar(n));
+    if (op) { sel.value = op.value; sel.dispatchEvent(new Event('change')); }
+  })();
+
   // ── Reset via URL ──────────────────────────────────────────
   // ?reset=all  → limpia todos
   // ?reset=Erick → limpia ese nombre
