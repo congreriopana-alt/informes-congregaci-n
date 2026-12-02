@@ -277,6 +277,30 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 @media print { .topbar, .actions { display: none; } body { background: #fff; } }
 
+/* ── Agregar publicador (hoja inferior) ───────────────────── */
+.sheet-back { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-back[hidden] { display: none; }
+.sheet { background: var(--surface); width: 100%; max-width: 520px; border-radius: 20px 20px 0 0; padding: .6rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto; animation: sheetUp .22s ease-out; }
+@keyframes sheetUp { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.sheet-grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto .8rem; }
+.sheet h2 { font-size: 1.3rem; font-weight: 700; }
+.sheet-help { color: var(--muted); font-size: .92rem; margin: .25rem 0 .9rem; }
+.f-label { display: block; font-size: .92rem; font-weight: 600; margin: .8rem 0 .3rem; padding: 0; }
+.f-input { width: 100%; min-height: 48px; padding: .6rem .8rem; font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; }
+.f-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.f-set { border: 0; display: flex; flex-wrap: wrap; gap: .6rem; padding: 0; }
+.f-set .f-label { width: 100%; }
+.f-opt { flex: 1; position: relative; }
+.f-opt input { position: absolute; opacity: 0; inset: 0; }
+.f-opt span { display: grid; place-items: center; min-height: 48px; border: 1.5px solid var(--line); border-radius: 10px; font-weight: 600; }
+.f-opt input:checked + span { border-color: var(--primary); background: var(--primary-soft); }
+.f-opt input:focus-visible + span { outline: 3px solid var(--ring); outline-offset: 2px; }
+.f-msg { min-height: 1.3rem; margin-top: .7rem; font-size: .92rem; color: var(--ink-2); }
+.f-msg.err { color: var(--bad); } .f-msg.good { color: var(--ok); }
+.sheet-actions { display: flex; gap: .6rem; margin-top: .6rem; }
+.sheet-actions .btn { flex: 1; justify-content: center; }
+
 .topbar-in { max-width: 760px; }
 </style>
 </head>
@@ -305,6 +329,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
   <div class="actions">
     <button class="btn btn-secondary" type="button" onclick="cargarDatos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>Actualizar</button>
+    <button class="btn btn-secondary" type="button" onclick="abrirAgregar()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c0-3.8 3-6 6.5-6s6.5 2.2 6.5 6"/><path d="M19 8v6M16 11h6"/></svg>Agregar publicador</button>
     <button class="btn btn-solid" type="button" onclick="exportarPDF()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Exportar PDF</button>
     <span class="last-update" id="last-update" role="status"></span>
   </div>
@@ -336,6 +361,27 @@ button, a { -webkit-tap-highlight-color: transparent; }
   </section>
 </main>
 
+<div class="sheet-back" id="add-back" hidden onclick="if(event.target===this)cerrarAgregar()">
+  <form class="sheet" id="add-form" role="dialog" aria-modal="true" aria-labelledby="add-title" onsubmit="return enviarNuevo(event)" novalidate>
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 id="add-title">Agregar publicador</h2>
+    <p class="sheet-help">Se agrega a la lista del Grupo 4 y a la hoja unificada. Aparecerá en el formulario de los hermanos.</p>
+    <label class="f-label" for="add-ap">Apellido(s)</label>
+    <input class="f-input" id="add-ap" type="text" autocomplete="off" autocapitalize="words" maxlength="40" placeholder="Ej. Pérez López">
+    <label class="f-label" for="add-no">Nombre(s)</label>
+    <input class="f-input" id="add-no" type="text" autocomplete="off" autocapitalize="words" maxlength="40" placeholder="Ej. Juan Carlos">
+    <fieldset class="f-set"><legend class="f-label">Es</legend>
+      <label class="f-opt"><input type="radio" name="add-sexo" value="h" checked><span>Hermano</span></label>
+      <label class="f-opt"><input type="radio" name="add-sexo" value="m"><span>Hermana</span></label>
+    </fieldset>
+    <p class="f-msg" id="add-msg" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-secondary" onclick="cerrarAgregar()">Cancelar</button>
+      <button type="submit" class="btn btn-solid" id="add-ok">Agregar</button>
+    </div>
+  </form>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script>
 const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbyZ7i77lZi8v6q1H_jrtiYssYb7IuxsTLcM9h60q3nu9G_P_TQUKUEw7D52YzrkzXHj/exec';
@@ -358,6 +404,58 @@ function toggleDark() {
   var i = document.getElementById('brand-mark');
   if (l && i) i.src = l.href;
 })();
+
+const GRUPO_NUM = 4;
+
+// ── Agregar publicador ─────────────────────────────────────────
+function abrirAgregar() {
+  document.getElementById('add-msg').textContent = '';
+  document.getElementById('add-msg').className = 'f-msg';
+  document.getElementById('add-back').hidden = false;
+  document.body.style.overflow = 'hidden';
+  setTimeout(function () { document.getElementById('add-ap').focus(); }, 50);
+}
+function cerrarAgregar() {
+  document.getElementById('add-back').hidden = true;
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarAgregar(); });
+
+function limpiarNombre_(s) {
+  return s.replace(/[,\n\r]/g, ' ').replace(/\s+/g, ' ').trim()
+    .split(' ').map(function (w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }).join(' ');
+}
+
+async function enviarNuevo(ev) {
+  ev.preventDefault();
+  const msg = document.getElementById('add-msg');
+  const ok = document.getElementById('add-ok');
+  const ap = limpiarNombre_(document.getElementById('add-ap').value);
+  const no = limpiarNombre_(document.getElementById('add-no').value);
+  const mujer = document.querySelector('input[name="add-sexo"]:checked').value === 'm';
+  msg.className = 'f-msg';
+  if (!ap || !no) { msg.textContent = 'Escribe el apellido y el nombre.'; msg.className = 'f-msg err'; return false; }
+  const nombre = ap + ', ' + no;
+  if (!confirm('¿Agregar a ' + nombre + ' al Grupo ' + GRUPO_NUM + '?')) return false;
+  ok.disabled = true; ok.textContent = 'Agregando…';
+  try {
+    const res = await fetch(SHEETS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ accion: 'agregarPublicador', nombre: nombre, mujer: mujer }) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.mensaje || 'No se pudo agregar.');
+    document.getElementById('add-ap').value = ''; document.getElementById('add-no').value = '';
+    msg.textContent = nombre + ' fue agregado.' + (j.unificado ? '' : ' Aviso: no se pudo agregar a la hoja unificada; agrégalo allí a mano.');
+    msg.className = 'f-msg ' + (j.unificado ? 'good' : 'err');
+    cargarDatos();
+    if (j.unificado) setTimeout(cerrarAgregar, 1600);
+  } catch (err) {
+    msg.textContent = (err && err.message ? err.message : 'Error') + (String(err).indexOf('Failed to fetch') >= 0 ? ' (revisa tu conexión)' : '');
+    msg.className = 'f-msg err';
+  } finally {
+    ok.disabled = false; ok.textContent = 'Agregar';
+  }
+  return false;
+}
 
 document.addEventListener('DOMContentLoaded', cargarDatos);
 
