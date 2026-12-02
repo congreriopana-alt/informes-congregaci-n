@@ -820,6 +820,31 @@ function toggleDark() {
     return nombresFemeninos.includes(nombre.trim());
   }
 
+
+  // Publicadores agregados por el conductor: se suman a la lista (sin quitar nadie)
+  (function cargarNuevos() {
+    const sel = document.getElementById('nombre');
+    if (!sel) return;
+    fetch(SHEETS_URL + '?action=roster&t=' + Date.now(), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(j => {
+        if (!j || !j.ok) return;
+        (j.mujeres || []).forEach(n => { if (!nombresFemeninos.includes(n)) nombresFemeninos.push(n); });
+        const quita = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+        const tengo = new Set(Array.from(sel.options).map(o => quita(o.value)));
+        (j.nombres || []).forEach(n => {
+          if (!n || tengo.has(quita(n))) return;
+          const op = document.createElement('option');
+          op.value = n; op.textContent = n;
+          const opts = Array.from(sel.options).filter(o => o.value);
+          const despues = opts.find(o => quita(o.value).localeCompare(quita(n), 'es') > 0);
+          if (despues) sel.insertBefore(op, despues); else sel.appendChild(op);
+          tengo.add(quita(n));
+        });
+      })
+      .catch(() => {});
+  })();
+
   function limpiarFormulario() {
     document.getElementById('nombre').value = '';
     document.getElementById('cursos').value = '0';
@@ -915,30 +940,7 @@ function toggleDark() {
     } catch (err) {
       toast(idiomas[idiomaActual].errorRed, false);
       btn.classList.remove('is-busy'); btn.textContent = idiomas[idiomaActual].btnEnviar;
-      btn.disabled = false;
-    }
-  }
-
-  function mostrarGracias(nombre, tratamiento) {
-    const t = idiomas[idiomaActual];
-    const overlay = document.createElement('div');
-    overlay.className = 'gracias-ov';
-    overlay.innerHTML = `
-      <div class="gracias" role="dialog" aria-modal="true" aria-labelledby="gracias-t">
-        <div class="gracias-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
-        <h2 id="gracias-t">${t.graciasMsg(nombre, tratamiento)}</h2>
-        <p>${t.graciasSub}<strong>${t.graciasBend}</strong></p>
-        <button type="button" class="btn-primary" id="gracias-cerrar">${t.graciasBtn}</button>
-      </div>`;
-    document.body.appendChild(overlay);
-    const cerrar = () => { if (overlay.parentNode) overlay.remove(); };
-    overlay.querySelector('#gracias-cerrar').addEventListener('click', cerrar);
-    overlay.addEventListener('click', e => { if (e.target === overlay) cerrar(); });
-    overlay.querySelector('#gracias-cerrar').focus();
-    setTimeout(cerrar, 6000);
-  }
-
-  
+      btn.disable
   // Marca visual del encabezado: reutiliza el icono de la app
   (function () {
     var l = document.querySelector('link[rel="apple-touch-icon"]');
@@ -969,7 +971,30 @@ function toggleDark() {
     i.addEventListener('change', () => toggleChoice(i.closest('.choice'), 'participacion'));
   });
 
-  // ── Reset via URL ──────────────────────────────────────────
+d = false;
+    }
+  }
+
+  function mostrarGracias(nombre, tratamiento) {
+    const t = idiomas[idiomaActual];
+    const overlay = document.createElement('div');
+    overlay.className = 'gracias-ov';
+    overlay.innerHTML = `
+      <div class="gracias" role="dialog" aria-modal="true" aria-labelledby="gracias-t">
+        <div class="gracias-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <h2 id="gracias-t">${t.graciasMsg(nombre, tratamiento)}</h2>
+        <p>${t.graciasSub}<strong>${t.graciasBend}</strong></p>
+        <button type="button" class="btn-primary" id="gracias-cerrar">${t.graciasBtn}</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    const cerrar = () => { if (overlay.parentNode) overlay.remove(); };
+    overlay.querySelector('#gracias-cerrar').addEventListener('click', cerrar);
+    overlay.addEventListener('click', e => { if (e.target === overlay) cerrar(); });
+    overlay.querySelector('#gracias-cerrar').focus();
+    setTimeout(cerrar, 6000);
+  }
+
+    // ── Reset via URL ──────────────────────────────────────────
   // ?reset=all  → limpia todos
   // ?reset=Erick → limpia ese nombre
   (function() {
