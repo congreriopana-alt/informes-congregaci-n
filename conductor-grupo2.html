@@ -444,7 +444,7 @@ async function enviarNuevo(ev) {
     const j = await res.json();
     if (!j.ok) throw new Error(j.mensaje || 'No se pudo agregar.');
     document.getElementById('add-ap').value = ''; document.getElementById('add-no').value = '';
-    msg.textContent = nombre + ' fue agregado.' + (j.unificado ? '' : ' Aviso: no se pudo agregar a la hoja unificada; agrégalo allí a mano.');
+    msg.textContent = nombre + ' fue agregado.' + (j.unificado ? '' : ' Aviso: no se agregó a la hoja unificada (' + (j.unificadoMensaje || 'sin detalle') + ') Agrégalo allí a mano.');
     msg.className = 'f-msg ' + (j.unificado ? 'good' : 'err');
     cargarDatos();
     if (j.unificado) setTimeout(cerrarAgregar, 1600);
