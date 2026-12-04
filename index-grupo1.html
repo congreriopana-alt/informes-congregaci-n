@@ -417,6 +417,12 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .topbar, .actionbar, .toast { display: none; }
   body { background: #fff; }
 }
+
+/* ── Informes pendientes de envío ─────────────────────────── */
+.pend { display: flex; align-items: center; justify-content: space-between; gap: .8rem; background: var(--bad-soft); color: var(--ink); border: 1px solid var(--bad); border-radius: 12px; padding: .7rem .9rem; margin-bottom: 1rem; font-size: .95rem; }
+.pend button { flex: none; min-height: 44px; padding: 0 1rem; font: inherit; font-weight: 600; color: var(--primary-ink); background: var(--primary); border: 0; border-radius: 10px; cursor: pointer; }
+
+.ver { text-align: center; color: var(--muted); font-size: .8rem; margin: 1.5rem 0 .5rem; }
 </style>
 </head>
 <body>
@@ -573,6 +579,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
     <p class="footer-note" data-i18n="footerNota">Entregar al conductor del grupo al final del mes</p>
   </div>
+  <p class="ver">Versión 2026-12-03 · Grupo 1</p>
 </main>
 
 <div class="actionbar">
@@ -825,26 +832,24 @@ function toggleDark() {
   }
 
 
-  // Publicadores agregados por el conductor: se suman a la lista (sin quitar nadie)
-  (function cargarNuevos() {
+  // Lista de publicadores = la de la hoja del grupo (altas, correcciones y bajas del conductor)
+  (function cargarLista() {
     const sel = document.getElementById('nombre');
     if (!sel) return;
     fetch(SHEETS_URL + '?action=roster&t=' + Date.now(), { cache: 'no-store' })
       .then(r => r.json())
       .then(j => {
-        if (!j || !j.ok) return;
+        if (!j || !j.ok || !Array.isArray(j.nombres) || j.nombres.length < 3) return;
         (j.mujeres || []).forEach(n => { if (!nombresFemeninos.includes(n)) nombresFemeninos.push(n); });
-        const quita = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-        const tengo = new Set(Array.from(sel.options).map(o => quita(o.value)));
-        (j.nombres || []).forEach(n => {
-          if (!n || tengo.has(quita(n))) return;
+        const elegido = sel.value;
+        const primera = sel.options[0] && !sel.options[0].value ? sel.options[0] : null;
+        Array.from(sel.options).forEach(o => { if (o !== primera) o.remove(); });
+        j.nombres.forEach(n => {
           const op = document.createElement('option');
           op.value = n; op.textContent = n;
-          const opts = Array.from(sel.options).filter(o => o.value);
-          const despues = opts.find(o => quita(o.value).localeCompare(quita(n), 'es') > 0);
-          if (despues) sel.insertBefore(op, despues); else sel.appendChild(op);
-          tengo.add(quita(n));
+          sel.appendChild(op);
         });
+        if (elegido && j.nombres.includes(elegido)) sel.value = elegido;
       })
       .catch(() => {});
   })();
@@ -920,31 +925,110 @@ function toggleDark() {
       fecha:    fecha + ' ' + hora
     };
 
+    const tratamiento = esHermana(nombre) ? idiomas[idiomaActual].hermana : idiomas[idiomaActual].hermano;
+    const primerNombre = nombre.split(',')[1]?.trim().split(' ')[0] || nombre.split(',')[0];
+
+    const resultado = await enviarInforme(payload);
+    btn.classList.remove('is-busy'); btn.disabled = false;
+    btn.textContent = idiomas[idiomaActual].btnEnviar;
+
+    if (resultado.estado === 'rechazado') {
+      toast('No se pudo enviar: ' + resultado.mensaje, false);
+      return;
+    }
+    limpiarFormulario();
+    document.getElementById('avatarRow').classList.remove('show');
+    actualizarProgreso();
+    if (resultado.estado === 'cola') {
+      toast('Sin internet: tu informe quedó guardado en este teléfono y se enviará solo.', false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    mostrarGracias(primerNombre, tratamiento);
+  }
+
+  // ── Envío confiable: confirma con el servidor; si no hay internet, guarda y reintenta ──
+  const COLA_KEY = 'cola-informes-grupo1';
+  async function postInforme(payload) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 25000);
     try {
-      const tratamiento = esHermana(nombre) ? idiomas[idiomaActual].hermana : idiomas[idiomaActual].hermano;
-      const primerNombre = nombre.split(',')[1]?.trim().split(' ')[0] || nombre.split(',')[0];
-
-      fetch(SHEETS_URL, {
+      const res = await fetch(SHEETS_URL, {
         method: 'POST',
-        mode:   'no-cors',
-        body:   JSON.stringify(payload)
-      }).catch(() => {});
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+      const j = await res.json();
+      if (j && j.ok) return { estado: 'ok' };
+      return { estado: 'rechazado', mensaje: (j && (j.mensaje || j.error)) || 'El servidor no aceptó el informe.' };
+    } catch (e) {
+      return { estado: 'red' };
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  function leerCola() { try { return JSON.parse(localStorage.getItem(COLA_KEY) || '[]'); } catch (e) { return []; } }
+  function guardarCola(c) { try { localStorage.setItem(COLA_KEY, JSON.stringify(c)); } catch (e) {} }
+  async function enviarInforme(payload) {
+    const r = await postInforme(payload);
+    if (r.estado === 'red') {
+      const c = leerCola().filter(x => x.nombre !== payload.nombre);
+      c.push(payload); guardarCola(c); mostrarPendientes();
+      return { estado: 'cola' };
+    }
+    return r;
+  }
+  let vaciando = false;
+  async function vaciarCola() {
+    const c = leerCola();
+    if (!c.length || vaciando) return;
+    vaciando = true;
+    const quedan = []; let enviados = 0;
+    for (const p of c) {
+      const r = await postInforme(p);
+      if (r.estado === 'red') quedan.push(p);
+      else if (r.estado === 'rechazado') toast('No se pudo enviar el informe de ' + p.nombre + ': ' + r.mensaje, false);
+      else enviados++;
+    }
+    guardarCola(quedan); vaciando = false; mostrarPendientes();
+    if (enviados) toast(enviados === 1 ? 'Tu informe pendiente se envió.' : 'Se enviaron ' + enviados + ' informes pendientes.');
+  }
+  function mostrarPendientes() {
+    const n = leerCola().length;
+    let b = document.getElementById('pend-banner');
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'pend-banner'; b.className = 'pend'; b.setAttribute('role', 'status');
+      b.innerHTML = '<span id="pend-txt"></span><button type="button" onclick="vaciarCola()">Enviar ahora</button>';
+      document.getElementById('form').prepend(b);
+    }
+    document.getElementById('pend-txt').textContent = n === 1 ? 'Hay 1 informe sin enviar en este teléfono.' : 'Hay ' + n + ' informes sin enviar en este teléfono.';
+  }
+  window.addEventListener('online', vaciarCola);
+  mostrarPendientes(); vaciarCola();
 
-      // Micro-animación de confirmación antes del mensaje de gracias
-      btn.classList.remove('is-busy'); btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg> ¡Enviado!';
-      setTimeout(() => {
-        limpiarFormulario();
-        btn.classList.remove('is-busy'); btn.textContent = idiomas[idiomaActual].btnEnviar;
-        btn.disabled = false;
-        document.getElementById('avatarRow').classList.remove('show');
-        actualizarProgreso();
-        mostrarGracias(primerNombre, tratamiento);
-      }, 650);
+  function mostrarGracias(nombre, tratamiento) {
+    const t = idiomas[idiomaActual];
+    const overlay = document.createElement('div');
+    overlay.className = 'gracias-ov';
+    overlay.innerHTML = `
+      <div class="gracias" role="dialog" aria-modal="true" aria-labelledby="gracias-t">
+        <div class="gracias-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <h2 id="gracias-t">${t.graciasMsg(nombre, tratamiento)}</h2>
+        <p>${t.graciasSub}<strong>${t.graciasBend}</strong></p>
+        <button type="button" class="btn-primary" id="gracias-cerrar">${t.graciasBtn}</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    const cerrar = () => { if (overlay.parentNode) overlay.remove(); };
+    overlay.querySelector('#gracias-cerrar').addEventListener('click', cerrar);
+    overlay.addEventListener('click', e => { if (e.target === overlay) cerrar(); });
+    overlay.querySelector('#gracias-cerrar').focus();
+    setTimeout(cerrar, 6000);
+  }
 
-    } catch (err) {
-      toast(idiomas[idiomaActual].errorRed, false);
-      btn.classList.remove('is-busy'); btn.textContent = idiomas[idiomaActual].btnEnviar;
-      btn.disable
+  
   // Marca visual del encabezado: reutiliza el icono de la app
   (function () {
     var l = document.querySelector('link[rel="apple-touch-icon"]');
@@ -975,30 +1059,7 @@ function toggleDark() {
     i.addEventListener('change', () => toggleChoice(i.closest('.choice'), 'participacion'));
   });
 
-d = false;
-    }
-  }
-
-  function mostrarGracias(nombre, tratamiento) {
-    const t = idiomas[idiomaActual];
-    const overlay = document.createElement('div');
-    overlay.className = 'gracias-ov';
-    overlay.innerHTML = `
-      <div class="gracias" role="dialog" aria-modal="true" aria-labelledby="gracias-t">
-        <div class="gracias-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></div>
-        <h2 id="gracias-t">${t.graciasMsg(nombre, tratamiento)}</h2>
-        <p>${t.graciasSub}<strong>${t.graciasBend}</strong></p>
-        <button type="button" class="btn-primary" id="gracias-cerrar">${t.graciasBtn}</button>
-      </div>`;
-    document.body.appendChild(overlay);
-    const cerrar = () => { if (overlay.parentNode) overlay.remove(); };
-    overlay.querySelector('#gracias-cerrar').addEventListener('click', cerrar);
-    overlay.addEventListener('click', e => { if (e.target === overlay) cerrar(); });
-    overlay.querySelector('#gracias-cerrar').focus();
-    setTimeout(cerrar, 6000);
-  }
-
-    // ── Reset via URL ──────────────────────────────────────────
+  // ── Reset via URL ──────────────────────────────────────────
   // ?reset=all  → limpia todos
   // ?reset=Erick → limpia ese nombre
   (function() {

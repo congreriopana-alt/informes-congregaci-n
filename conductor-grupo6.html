@@ -301,6 +301,18 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .sheet-actions { display: flex; gap: .6rem; margin-top: .6rem; }
 .sheet-actions .btn { flex: 1; justify-content: center; }
 
+.f-link { display: block; margin: .2rem 0 .8rem; padding: .6rem 0; min-height: 44px; background: none; border: 0; font: inherit; font-weight: 600; color: var(--primary); text-align: left; cursor: pointer; }
+.adm-list { max-height: 50vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
+.adm-row { display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; border-bottom: 1px solid var(--line); min-height: 54px; }
+.adm-row:last-child { border-bottom: 0; }
+.adm-n { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.mini { min-height: 44px; padding: 0 .8rem; font: inherit; font-size: .9rem; font-weight: 600; color: var(--primary); background: transparent; border: 1.5px solid var(--line-strong); border-radius: 10px; cursor: pointer; }
+.mini.bad { color: var(--bad); }
+.adm-edit { width: 100%; padding: .4rem 0; display: grid; gap: .5rem; }
+.pend { background: var(--bad-soft); color: var(--ink); border: 1px solid var(--bad); border-radius: 12px; padding: .7rem .9rem; margin-bottom: 1rem; font-size: .93rem; }
+.pend[hidden] { display: none; }
+.ver { text-align: center; color: var(--muted); font-size: .8rem; margin: 1.5rem 0 .5rem; }
+
 .topbar-in { max-width: 760px; }
 </style>
 </head>
@@ -326,6 +338,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
     <h1>Panel del conductor</h1>
     <p class="page-meta" id="dash-sub">Grupo 6 · Cargando…</p>
   </div>
+
+  <div class="pend" id="perm-warn" hidden role="alert">Este grupo todavía no está autorizado para enviar a la hoja unificada. Avisa al administrador: los informes no llegan a la unificada al instante.</div>
 
   <div class="actions">
     <button class="btn btn-secondary" type="button" onclick="cargarDatos()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>Actualizar</button>
@@ -359,6 +373,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
     <h2 class="sec-title" style="margin-left:0">Horas por publicador</h2>
     <div class="bar-chart" id="bar-chart"></div>
   </section>
+  <p class="ver">Versión 2026-12-03 · Grupo 6</p>
 </main>
 
 <div class="sheet-back" id="add-back" hidden onclick="if(event.target===this)cerrarAgregar()">
@@ -375,11 +390,23 @@ button, a { -webkit-tap-highlight-color: transparent; }
       <label class="f-opt"><input type="radio" name="add-sexo" value="m"><span>Hermana</span></label>
     </fieldset>
     <p class="f-msg" id="add-msg" role="alert"></p>
+    <button type="button" class="f-link" onclick="cerrarAgregar();abrirAdmin()">Corregir un nombre o pasar a inactivos</button>
     <div class="sheet-actions">
       <button type="button" class="btn btn-secondary" onclick="cerrarAgregar()">Cancelar</button>
       <button type="submit" class="btn btn-solid" id="add-ok">Agregar</button>
     </div>
   </form>
+</div>
+
+<div class="sheet-back" id="adm-back" hidden onclick="if(event.target===this)cerrarAdmin()">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="adm-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h2 id="adm-title">Administrar publicadores</h2>
+    <p class="sheet-help">Corrige un nombre mal escrito o pasa a un hermano a la lista de inactivos del Grupo 6.</p>
+    <div id="adm-list" class="adm-list"></div>
+    <p class="f-msg" id="adm-msg" role="alert"></p>
+    <div class="sheet-actions"><button type="button" class="btn btn-secondary" onclick="cerrarAdmin()">Cerrar</button></div>
+  </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
@@ -406,6 +433,79 @@ function toggleDark() {
 })();
 
 const GRUPO_NUM = 6;
+
+// ── Administrar publicadores: corregir nombre / pasar a inactivos ───────────
+let admLista = [];
+function esc_(s) { return String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function abrirAdmin() {
+  admLista = (datosActuales || []).map(p => p.nombre);
+  document.getElementById('adm-msg').textContent = '';
+  document.getElementById('adm-msg').className = 'f-msg';
+  renderAdmin();
+  document.getElementById('adm-back').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function cerrarAdmin() { document.getElementById('adm-back').hidden = true; document.body.style.overflow = ''; }
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarAdmin(); });
+function renderAdmin() {
+  const l = document.getElementById('adm-list');
+  if (!admLista.length) { l.innerHTML = '<p class="sheet-help">No hay publicadores cargados. Cierra y toca Actualizar.</p>'; return; }
+  l.innerHTML = admLista.map((n, i) =>
+    '<div class="adm-row" id="adm-' + i + '"><span class="adm-n">' + esc_(n) + '</span>' +
+    '<button type="button" class="mini" onclick="editarNombre(' + i + ')">Corregir</button>' +
+    '<button type="button" class="mini bad" onclick="pasarInactivo(' + i + ')">Inactivo</button></div>').join('');
+}
+function editarNombre(i) {
+  const partes = admLista[i].split(',');
+  const ap = (partes[0] || '').trim(), no = (partes.slice(1).join(',') || '').trim();
+  document.getElementById('adm-' + i).innerHTML =
+    '<div class="adm-edit"><input class="f-input" id="ed-ap-' + i + '" value="' + esc_(ap) + '" aria-label="Apellido(s)" autocomplete="off">' +
+    '<input class="f-input" id="ed-no-' + i + '" value="' + esc_(no) + '" aria-label="Nombre(s)" autocomplete="off">' +
+    '<div class="sheet-actions"><button type="button" class="btn btn-secondary" onclick="renderAdmin()">Cancelar</button>' +
+    '<button type="button" class="btn btn-solid" onclick="guardarNombre(' + i + ')">Guardar</button></div></div>';
+  document.getElementById('ed-ap-' + i).focus();
+}
+async function postAccion_(obj) {
+  const res = await fetch(SHEETS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(obj) });
+  return res.json();
+}
+function admMsg_(txt, tipo) { const m = document.getElementById('adm-msg'); m.textContent = txt; m.className = 'f-msg ' + (tipo || ''); }
+async function guardarNombre(i) {
+  const ap = limpiarNombre_(document.getElementById('ed-ap-' + i).value);
+  const no = limpiarNombre_(document.getElementById('ed-no-' + i).value);
+  if (!ap || !no) { admMsg_('Escribe el apellido y el nombre.', 'err'); return; }
+  const viejo = admLista[i], nuevo = ap + ', ' + no;
+  if (viejo === nuevo) { renderAdmin(); return; }
+  admMsg_('Guardando…');
+  try {
+    const j = await postAccion_({ accion: 'renombrarPublicador', nombre: viejo, nuevo: nuevo });
+    if (!j.ok) throw new Error(j.mensaje || j.error || 'No se pudo corregir.');
+    admLista[i] = nuevo; renderAdmin();
+    admMsg_('Corregido: ' + nuevo + (j.unificado ? '' : '. Aviso: no se cambió en la unificada (' + (j.unificadoMensaje || 'sin detalle') + ') Cámbialo allí a mano.'), j.unificado ? 'good' : 'err');
+    cargarDatos();
+  } catch (err) { admMsg_(err.message || 'Error de conexión.', 'err'); }
+}
+async function pasarInactivo(i) {
+  const n = admLista[i];
+  if (!confirm('¿Pasar a ' + n + ' a INACTIVOS? Dejará de salir en el formulario y en este panel. Si ya entregó su informe de este mes, se perderá de la hoja del grupo.')) return;
+  admMsg_('Pasando a inactivos…');
+  try {
+    const j = await postAccion_({ accion: 'desactivarPublicador', nombre: n });
+    if (!j.ok) throw new Error(j.mensaje || j.error || 'No se pudo cambiar.');
+    admLista.splice(i, 1); renderAdmin();
+    admMsg_(n + ' pasó a inactivos.' + (j.unificado ? '' : ' Aviso: no se marcó en la unificada (' + (j.unificadoMensaje || 'sin detalle') + ') Márcalo allí a mano.'), j.unificado ? 'good' : 'err');
+    cargarDatos();
+  } catch (err) { admMsg_(err.message || 'Error de conexión.', 'err'); }
+}
+
+// Aviso si este grupo aún no tiene permiso para hablar con la unificada
+(function () {
+  fetch(SHEETS_URL + '?action=ping&t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
+    if (j && j.ok && j.permisos === false) document.getElementById('perm-warn').hidden = false;
+  }).catch(() => {});
+})();
+
+
 
 // ── Agregar publicador ─────────────────────────────────────────
 function abrirAgregar() {

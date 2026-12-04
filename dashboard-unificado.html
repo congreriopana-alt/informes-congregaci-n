@@ -372,6 +372,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media print { .topbar, .toolbar { display: none; } body { background: #fff; } }
 
 @media (max-width: 340px) { .oficial-grid { grid-template-columns: 1fr; } }
+
+.conexion-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem; }
+.conexion-item { display: flex; align-items: center; gap: .55rem; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: 10px; font-size: .92rem; }
+.conexion-item span:last-child { margin-left: auto; color: var(--muted); font-size: .85rem; text-align: right; }
+.conexion-item .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--bad); }
+.conexion-item.ok .dot { background: var(--ok); }
+.conexion-item.bad span:last-child { color: var(--bad); font-weight: 600; }
 </style>
 </head>
 <body class="has-tabs">
@@ -412,6 +419,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
     </div>
   </div>
 
+
+  <div class="section" id="conexionGrupos" style="margin-bottom:1rem">
+    <h3 class="section-title">Conexión de los grupos</h3>
+    <div id="conexionLista" class="conexion-lista" aria-live="polite">Comprobando…</div>
+  </div>
   <div id="content">
     <div class="section">
       <div class="kpi-grid">
@@ -1237,3 +1249,21 @@ cargarTodo();
 </script>
 </body>
 </html>
+
+<script>
+(function () {
+  const lista = document.getElementById('conexionLista');
+  const grupos = Object.keys(GRUPOS_URLS);
+  Promise.all(grupos.map(g =>
+    fetch(GRUPOS_URLS[g] + '?action=ping&t=' + Date.now(), { cache: 'no-store' })
+      .then(r => r.json()).then(j => ({ g, j })).catch(() => ({ g, j: null }))
+  )).then(rs => {
+    lista.innerHTML = rs.map(({ g, j }) => {
+      let cls = 'bad', txt = 'Sin respuesta o script viejo';
+      if (j && j.ok && j.permisos === true) { cls = 'ok'; txt = 'Al día'; }
+      else if (j && j.ok && j.permisos === false) { cls = 'bad'; txt = 'Falta autorizar permisos'; }
+      return '<div class="conexion-item ' + cls + '"><span class="dot"></span><b>Grupo ' + g + '</b><span>' + txt + '</span></div>';
+    }).join('');
+  });
+})();
+</script>
